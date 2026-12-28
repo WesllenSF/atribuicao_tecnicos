@@ -9,7 +9,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /auxiliares /auxiliares
 COPY --from=build --chown=65534:65534 /dados /dados
 USER 65534:65534
-EXPOSE 8080
+EXPOSE 5556
 VOLUME /dados
 HEALTHCHECK --interval=1m --timeout=6s --start-period=10s CMD ["/auxiliares", "saude"]
 ENTRYPOINT ["/auxiliares"]

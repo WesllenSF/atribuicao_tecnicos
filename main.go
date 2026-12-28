@@ -18,7 +18,7 @@ func main() {
 	}
 	if comando == "saude" {
 		c := http.Client{Timeout: 5 * time.Second}
-		r, err := c.Get("http://127.0.0.1:8080/saude")
+		r, err := c.Get("http://127.0.0.1:5556/saude")
 		if err != nil || r.StatusCode != http.StatusOK {
 			os.Exit(1)
 		}
@@ -48,7 +48,7 @@ func main() {
 	}
 	endereco := os.Getenv("ESCUTAR")
 	if endereco == "" {
-		endereco = ":8080"
+		endereco = ":5556"
 	}
 	srv := &http.Server{Addr: endereco, Handler: w.rotas(), ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 3 * time.Minute, IdleTimeout: 2 * time.Minute}

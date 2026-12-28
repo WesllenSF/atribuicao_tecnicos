@@ -8,7 +8,7 @@ services:
       PERMITIR_HTTP: "${PERMITIR_HTTP:-0}"
     ports:
       # Aberto em todas as redes do servidor. Para limitar a uma: PUBLICAR=<IP-interno-do-servidor>:5556
-      - "${PUBLICAR:-5556}:8080"
+      - "${PUBLICAR:-5556}:5556"
     volumes:
       - dados:/dados
     read_only: true
