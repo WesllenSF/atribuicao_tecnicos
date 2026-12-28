@@ -1,0 +1,22 @@
+services:
+  auxiliares:
+    build: .
+    image: sgp-auxiliares
+    restart: unless-stopped
+    environment:
+      # Só use 1 se o SGP não tiver HTTPS: a senha dos usuários passaria aberta pela rede.
+      PERMITIR_HTTP: "${PERMITIR_HTTP:-0}"
+    ports:
+      # Só este computador, por padrão. Para a rede interna: PUBLICAR=<IP-interno-do-servidor>:5556
+      - "${PUBLICAR:-127.0.0.1:5556}:8080"
+    volumes:
+      - dados:/dados
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+volumes:
+  dados:

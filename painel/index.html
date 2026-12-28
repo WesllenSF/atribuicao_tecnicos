@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Técnicos auxiliares – SGP</title>
+<link rel="stylesheet" href="estilo.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+<header><h1>Técnicos auxiliares</h1><div id="conta" hidden><span id="quem"></span> <button id="sair" class="leve">Sair</button></div></header>
+<p id="mensagem" role="status" aria-live="polite" hidden></p>
+
+<form id="instalar" class="caixa estreita" hidden>
+  <h2>Primeiro acesso</h2>
+  <p class="fraco">O código de instalação aparece no log do container.</p>
+  <label>Código de instalação<input name="codigo" required autocomplete="off"></label>
+  <label>URL do SGP<input name="url" type="url" required placeholder="https://sgp.exemplo.com.br"></label>
+  <label>App<input name="app" required autocomplete="off"><small>Nome da aplicação do token, em Sistema → Ferramentas → Painel Admin → Tokens.</small></label>
+  <label>Token<input name="token" type="password" required autocomplete="off"></label>
+  <label>Seu usuário do SGP<input name="usuario" required autocomplete="username"><small>Será o administrador deste painel.</small></label>
+  <label>Sua senha do SGP<input name="senha" type="password" required autocomplete="current-password"></label>
+  <button>Configurar e entrar</button>
+</form>
+
+<form id="entrar" class="caixa estreita" hidden>
+  <h2>Entrar</h2>
+  <p class="fraco">Use o seu usuário e senha do SGP.</p>
+  <label>Usuário<input name="usuario" required autocomplete="username"></label>
+  <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
+  <button>Entrar</button>
+</form>
+
+<div id="painel" hidden>
+  <section id="situacao" class="situacao">
+    <div><strong id="titulo"></strong><p id="detalhe"></p></div>
+    <button id="consultar" class="leve">Consultar agora</button>
+  </section>
+  <ul id="avisos"></ul>
+
+  <nav aria-label="Seções">
+    <button data-aba="regras">Regras</button>
+    <button data-aba="historico">Histórico</button>
+    <button data-aba="config" class="admin">Configurações</button>
+    <button data-aba="acesso" class="admin">Acesso</button>
+  </nav>
+
+  <section id="aba-regras" class="colunas">
+    <form id="regra" class="caixa">
+      <h2 id="regra-titulo">Nova regra</h2>
+      <label>Quando o responsável pela OS for<select name="responsavel" required></select></label>
+      <fieldset>
+        <legend>Adicionar como auxiliares</legend>
+        <input id="busca" type="search" placeholder="Buscar técnico" aria-label="Buscar técnico">
+        <div id="auxiliares"></div>
+      </fieldset>
+      <p class="fraco">Vale para as OS não encerradas. Cada OS é tratada uma única vez: mudar a regra depois não altera as já tratadas.</p>
+      <div class="linha"><button>Salvar regra</button><button type="button" id="cancelar" class="leve" hidden>Cancelar</button></div>
+    </form>
+    <div>
+      <h2>Regras cadastradas</h2>
+      <ul id="lista-regras" class="lista"></ul>
+      <div id="previsao" hidden>
+        <h2>O que seria alterado</h2>
+        <ul id="lista-previsao" class="lista"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="aba-historico" hidden>
+    <div id="esgotadas" class="caixa" hidden><p></p><button class="leve">Tentar de novo</button></div>
+    <ul id="lista-historico" class="lista"></ul>
+  </section>
+
+  <section id="aba-config" hidden>
+    <form id="config" class="caixa">
+      <h2>Funcionamento</h2>
+      <label class="marca"><input type="checkbox" name="aplicar"><span>Alterar as OS no SGP<small>Desligado, o sistema só mostra o que faria (simulação).</small></span></label>
+      <div class="dupla">
+        <label>Consultar o SGP a cada<input name="tempo" type="number" min="1" step="1" required></label>
+        <label>Unidade<select name="unidade"><option value="1">segundos</option><option value="60">minutos</option></select></label>
+      </div>
+      <h2>Conexão com o SGP</h2>
+      <label>URL<input name="url" type="url" required></label>
+      <label>App<input name="app" required autocomplete="off"></label>
+      <label>Token<input name="token" type="password" autocomplete="off" placeholder="Em branco, mantém o atual"></label>
+      <label id="campo-senha" hidden>Sua senha do SGP<input name="senha" type="password" autocomplete="current-password"><small>Para trocar a URL, informe também o token e a sua senha.</small></label>
+      <button>Salvar</button>
+    </form>
+  </section>
+
+  <section id="aba-acesso" class="colunas" hidden>
+    <form id="usuario" class="caixa">
+      <h2>Liberar usuário do SGP</h2>
+      <label>Usuário<input name="usuario" required list="logins" autocomplete="off"></label>
+      <datalist id="logins"></datalist>
+      <label class="marca"><input type="checkbox" name="admin"><span>Administrador<small>Também altera as configurações e os acessos.</small></span></label>
+      <button>Liberar</button>
+    </form>
+    <div>
+      <h2>Usuários liberados</h2>
+      <ul id="lista-usuarios" class="lista"></ul>
+    </div>
+  </section>
+</div>
+</main>
+</body>
+</html>
