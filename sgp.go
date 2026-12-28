@@ -78,6 +78,21 @@ type OS struct {
 	Status      texto   `json:"status_id"`
 	Responsavel texto   `json:"responsavel"`
 	Auxiliares  []texto `json:"tecnicos_auxiliares"`
+	Agendamento texto   `json:"data_agendamento"`
+}
+
+// dia devolve a data de agendamento como AAAA-MM-DD, ou "" se não houver ou não for reconhecida.
+func (o OS) dia() string {
+	s := string(o.Agendamento)
+	if len(s) < 10 {
+		return ""
+	}
+	for _, formato := range []string{"2006-01-02", "02/01/2006"} {
+		if t, err := time.Parse(formato, s[:10]); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	return ""
 }
 
 type SGP struct {

@@ -68,7 +68,6 @@ async function iniciar() {
 
 async function carregarTecnicos() {
   tecnicos = ordenar(await api('GET', 'tecnicos'))
-  $('#logins').replaceChildren(...tecnicos.map(t => el('option', { value: t.username }, nome(t))))
   limparRegra()
 }
 
@@ -82,8 +81,10 @@ async function atualizar() {
   caixa.className = 'situacao ' + tipo
   $('#titulo').textContent = titulo
   $('#detalhe').textContent = s.erro ? s.erro + ' Última tentativa: ' + hora(s.ultima)
-    : s.consultado ? `${s.abertas} OS não encerradas. Última consulta: ${hora(s.ultima)}` : ''
-  $('#avisos').replaceChildren(...(s.avisos || []).map(a => el('li', {}, a)))
+    : s.consultado ? `${s.abertas} OS não encerradas. Última consulta: ${hora(s.ultima)}. ${textoPeriodo(dados.de, dados.ate)}` : ''
+  const avisos = [...(s.avisos || [])]
+  if (dados.ate && dados.ate < iso(new Date())) avisos.unshift('O período escolhido já terminou. OS agendadas para depois dele não recebem auxiliares.')
+  $('#avisos').replaceChildren(...avisos.map(a => el('li', {}, a)))
 
   listar('#lista-regras', dados.regras, 'Nenhuma regra ainda. Crie a primeira acima.', r => [
     el('div', {}, el('strong', {}, nome(r.responsavel)), el('div', { className: 'fraco' }, 'Auxiliares: ' + r.auxiliares.map(nome).join(', '))),
@@ -94,7 +95,7 @@ async function atualizar() {
   $('#previsao').hidden = dados.aplicar || !s.consultado
   $('#previsao h2').textContent = `O que seria alterado (${s.previstas} OS)`
   listar('#lista-previsao', s.previsoes, 'Nenhuma OS seria alterada agora.', p => [
-    el('div', {}, el('strong', {}, 'OS ' + p.os + ' – ' + p.responsavel), el('div', { className: 'fraco' }, 'Receberia: ' + p.auxiliares.join(', ')))])
+    el('div', {}, el('strong', {}, 'OS ' + p.os + ' – ' + p.responsavel), el('div', { className: 'fraco' }, p.dia ? 'Agendada para ' + dataBR(p.dia) : 'Sem agendamento'), el('div', { className: 'fraco' }, 'Receberia: ' + p.auxiliares.join(', ')))])
 
   $('#esgotadas').hidden = !dados.esgotadas
   $('#esgotadas p').textContent = `${dados.esgotadas} OS não puderam ser alteradas depois de várias tentativas.`
@@ -102,6 +103,13 @@ async function atualizar() {
     el('div', {}, el('strong', {}, 'OS ' + h.os + ' – ' + h.responsavel),
       el('div', { className: h.erro ? 'erro' : 'fraco' }, h.erro ? 'Falhou: ' + h.erro : 'Auxiliares adicionados: ' + h.auxiliares.join(', '))),
     el('span', { className: 'fraco' }, hora(h.quando))])
+
+  $('#pedidos').hidden = !(dados.pedidos || []).length
+  listar('#lista-pedidos', dados.pedidos, '', u => [
+    el('div', {}, el('strong', {}, u), el('div', { className: 'fraco' }, 'Usuário e senha confirmados no SGP')),
+    el('div', { className: 'linha' },
+      el('button', { onclick: ev => fazer(ev.target, async () => { await api('PUT', 'usuarios', { usuario: u, admin: false }); await atualizar() }, 'Acesso liberado.') }, 'Liberar'),
+      el('button', { className: 'leve', onclick: ev => fazer(ev.target, async () => { await api('DELETE', 'pedidos/' + encodeURIComponent(u)); await atualizar() }) }, 'Recusar'))])
 
   if (dados.usuarios) listar('#lista-usuarios', dados.usuarios, '', u => [
     el('div', {}, el('strong', {}, u.usuario), el('div', { className: 'fraco' }, u.admin ? 'Administrador' : 'Usuário')),
@@ -169,12 +177,58 @@ function editarRegra(r) {
   $('#regra').scrollIntoView({ block: 'start' })
 }
 
+// ---- período: datas são sempre texto AAAA-MM-DD, para não depender de fuso horário
+let de = '', ate = '', mes = new Date()
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const dataBR = s => s.split('-').reverse().join('/')
+
+function textoPeriodo(i, f) {
+  if (!i) return 'Período: todas as datas.'
+  if (!f) return `Período: a partir de ${dataBR(i)}, sem data final.`
+  return i === f ? `Período: só ${dataBR(i)}.` : `Período: de ${dataBR(i)} até ${dataBR(f)}.`
+}
+
+function desenharCalendario() {
+  const ano = mes.getFullYear(), m = mes.getMonth(), hoje = iso(new Date())
+  $('#mes-nome').textContent = mes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+  $('#periodo').textContent = textoPeriodo(de, ate)
+  const celulas = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(d => el('span', { className: 'fraco' }, d))
+  for (let i = new Date(ano, m, 1).getDay(); i > 0; i--) celulas.push(el('span'))
+  for (let n = 1; n <= new Date(ano, m + 1, 0).getDate(); n++) {
+    const d = iso(new Date(ano, m, n)), ponta = d === de || d === ate, dentro = ponta || (ate && d > de && d < ate)
+    const b = el('button', { type: 'button', className: `${ponta ? 'ponta' : dentro ? 'dentro' : ''} ${d === hoje ? 'hoje' : ''}`, onclick: () => escolherDia(d) }, String(n))
+    b.dataset.dia = d
+    b.setAttribute('aria-label', dataBR(d))
+    b.setAttribute('aria-pressed', String(!!dentro))
+    celulas.push(b)
+  }
+  $('#dias').replaceChildren(...celulas)
+}
+
+function escolherDia(d) {
+  if (!de || ate || d < de) { de = d; ate = '' } else ate = d
+  desenharCalendario()
+  $(`[data-dia="${d}"]`).focus()
+}
+
+function mudarMes(n) {
+  mes = new Date(mes.getFullYear(), mes.getMonth() + n, 1)
+  desenharCalendario()
+}
+$('#mes-antes').addEventListener('click', () => mudarMes(-1))
+$('#mes-depois').addEventListener('click', () => mudarMes(1))
+$('#limpar-periodo').addEventListener('click', () => { de = ate = ''; desenharCalendario() })
+
 // ---- configurações
 function preencherConfig() {
   const f = $('#config'), minutos = dados.intervalo % 60 === 0
   f.aplicar.checked = dados.aplicar
   f.unidade.value = minutos ? '60' : '1'
   f.tempo.value = minutos ? dados.intervalo / 60 : dados.intervalo
+  de = dados.de
+  ate = dados.ate
+  mes = new Date()
+  desenharCalendario()
   f.url.value = dados.config.url
   f.app.value = dados.config.app
   f.token.value = f.senha.value = ''
@@ -211,9 +265,14 @@ aoEnviar('#regra', async f => {
   avisar('Regra salva.', 'bom')
 })
 aoEnviar('#config', async f => {
-  if (f.aplicar.checked && !dados.aplicar && !confirm(`O sistema passará a alterar as OS no SGP. Pela última consulta, ${dados.situacao.previstas} OS receberiam auxiliares agora. Continuar?`)) return
+  const mudou = de !== dados.de || ate !== dados.ate
+  if (f.aplicar.checked && (!dados.aplicar || mudou)) {
+    const quantas = mudou ? 'Para ver antes quais OS seriam alteradas, salve o período com a alteração desligada.'
+      : `Pela última consulta, ${dados.situacao.previstas} OS receberiam auxiliares agora.`
+    if (!confirm(`O sistema vai alterar as OS no SGP. ${textoPeriodo(de, ate)} ${quantas} Continuar?`)) return
+  }
   await api('PUT', 'config', {
-    aplicar: f.aplicar.checked, intervalo: Number(f.tempo.value) * Number(f.unidade.value),
+    de, ate, aplicar: f.aplicar.checked, intervalo: Number(f.tempo.value) * Number(f.unidade.value),
     url: f.url.value, app: f.app.value, token: f.token.value, senha: f.senha.value
   })
   await atualizar()

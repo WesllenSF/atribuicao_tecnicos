@@ -43,6 +43,14 @@ nav button:focus-visible{outline-offset:-3px}
 .lista li>div:first-child{flex:1 1 240px}
 .erro{color:var(--ruim)}
 #aba-config form{max-width:640px}
+#calendario{max-width:380px;margin:12px 0}
+.mes{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.mes strong::first-letter{text-transform:uppercase}
+#dias{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;text-align:center}
+#dias button{padding:0;border-color:transparent;border-radius:0;background:none;color:var(--texto);font-weight:400}
+#dias button.hoje{font-weight:700;text-decoration:underline}
+#dias button.dentro{background:var(--bom-f)}
+#dias button.ponta{background:var(--acao);color:var(--acao-texto);font-weight:700;border-radius:8px}
 @media(min-width:900px){
 .colunas{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
 .colunas>div>h2:first-child{margin-top:0}

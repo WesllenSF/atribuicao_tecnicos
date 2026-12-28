@@ -18,6 +18,7 @@ type osFalsa struct {
 	Status      int
 	Responsavel string
 	Auxiliares  []string
+	Agendamento any
 }
 
 // sgpFalso imita os endpoints usados, com o formato da documentação pública.
@@ -70,7 +71,7 @@ func (f *sgpFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		lista := []any{}
 		for _, id := range ids[min(offset, len(ids)):min(offset+limite, len(ids))] {
 			o := f.os[id]
-			lista = append(lista, map[string]any{"id": id, "status_id": o.Status, "responsavel": o.Responsavel, "tecnicos_auxiliares": o.Auxiliares})
+			lista = append(lista, map[string]any{"id": id, "status_id": o.Status, "responsavel": o.Responsavel, "tecnicos_auxiliares": o.Auxiliares, "data_agendamento": o.Agendamento})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"paginacao": map[string]int{"total": len(ids)}, "ordens_servicos": lista})
 	case strings.HasPrefix(r.URL.Path, "/api/os/update/id/"):
@@ -102,7 +103,7 @@ func montar(t *testing.T, ordens map[int]*osFalsa) (*sgpFalso, *Sincronizador) {
 	}
 	err = a.Alterar(func(d *Dados) error {
 		d.Configurado = true
-		d.Config = Config{srv.URL, "app", "tk", 60, true}
+		d.Config = Config{URL: srv.URL, App: "app", Token: "tk", Intervalo: 60, Aplicar: true}
 		d.Regras = []Regra{{Tecnico{"1", "ana", "Ana Lima"}, []Tecnico{{"2", "beto", "Beto"}, {"3", "caio", "Caio"}}}}
 		d.Usuarios = []Usuario{{"chefe", true}, {"comum", false}}
 		return nil
@@ -124,12 +125,12 @@ func consultar(t *testing.T, s *Sincronizador) Situacao {
 
 func TestAplicaNasNaoEncerradasESomaAosManuais(t *testing.T) {
 	f, s := montar(t, map[int]*osFalsa{
-		10: {0, "ANA", nil},
-		11: {2, "Ana  Lima", []string{"Caio"}},
-		12: {3, "ana", []string{"Repetido"}},
-		13: {1, "ana", nil},
-		14: {0, "Beto", nil},
-		15: {0, "", nil},
+		10: {0, "ANA", nil, nil},
+		11: {2, "Ana  Lima", []string{"Caio"}, nil},
+		12: {3, "ana", []string{"Repetido"}, nil},
+		13: {1, "ana", nil, nil},
+		14: {0, "Beto", nil, nil},
+		15: {0, "", nil, nil},
 	})
 	consultar(t, s)
 	quer := map[int]string{10: "Beto Caio", 11: "Caio Beto", 12: "Repetido Beto Caio", 13: "", 14: "", 15: ""}
@@ -144,7 +145,7 @@ func TestAplicaNasNaoEncerradasESomaAosManuais(t *testing.T) {
 }
 
 func TestCadaOSUmaUnicaVez(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}, 11: {0, "ana", []string{"Beto", "Caio"}}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}, 11: {0, "ana", []string{"Beto", "Caio"}, nil}})
 	consultar(t, s)
 	n := f.updates
 	f.os[10].Auxiliares = nil // retirado à mão no SGP
@@ -162,7 +163,7 @@ func TestCadaOSUmaUnicaVez(t *testing.T) {
 }
 
 func TestSimulacaoNaoAltera(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}})
 	s.arq.Alterar(func(d *Dados) error { d.Config.Aplicar = false; return nil })
 	sit := consultar(t, s)
 	if f.updates != 0 || sit.Previstas != 1 || len(s.arq.Ler().Tratadas) != 0 {
@@ -171,7 +172,7 @@ func TestSimulacaoNaoAltera(t *testing.T) {
 }
 
 func TestNomeRepetidoNaoAlteraEAvisa(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "Repetido", nil}, 11: {0, "r1", nil}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "Repetido", nil, nil}, 11: {0, "r1", nil, nil}})
 	s.arq.Alterar(func(d *Dados) error {
 		d.Regras = []Regra{{Tecnico{"4", "r1", "Repetido"}, []Tecnico{{"2", "beto", "Beto"}}}}
 		return nil
@@ -183,7 +184,7 @@ func TestNomeRepetidoNaoAlteraEAvisa(t *testing.T) {
 }
 
 func TestConfirmaEDesisteDepoisDasTentativas(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}})
 	f.mentir = true
 	for range maxTentativas + 3 {
 		consultar(t, s)
@@ -197,7 +198,7 @@ func TestConfirmaEDesisteDepoisDasTentativas(t *testing.T) {
 }
 
 func TestResponsavelMudouDuranteAsTentativas(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}})
 	f.quebrado = 500
 	consultar(t, s)
 	f.quebrado, f.os[10].Responsavel = 0, "beto"
@@ -210,7 +211,7 @@ func TestResponsavelMudouDuranteAsTentativas(t *testing.T) {
 }
 
 func TestSGPForaNaoGastaTentativas(t *testing.T) {
-	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}})
+	f, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}})
 	f.quebrado = 503
 	if _, err := s.executar(context.Background()); err == nil {
 		t.Fatal("esperava erro")
@@ -223,7 +224,7 @@ func TestSGPForaNaoGastaTentativas(t *testing.T) {
 func TestPaginacaoELotes(t *testing.T) {
 	ordens := map[int]*osFalsa{}
 	for i := range 55 {
-		ordens[i+1] = &osFalsa{0, "ana", nil}
+		ordens[i+1] = &osFalsa{0, "ana", nil, nil}
 	}
 	f, s := montar(t, ordens)
 	f.pagina = 7
@@ -264,15 +265,11 @@ func (n *navegador) espera(status int, metodo, caminho, corpo string) string {
 }
 
 func TestAcesso(t *testing.T) {
-	f, s := montar(t, nil)
+	_, s := montar(t, nil)
 	w := novaWeb(s.arq, s)
 	n := &navegador{t: t, h: w.rotas()}
 	n.espera(200, "GET", "/", "")
 	n.espera(401, "GET", "/api/painel", "")
-	n.espera(403, "POST", "/api/entrar", `{"usuario":"estranho","senha":"certa"}`)
-	if f.logins != 0 {
-		t.Fatal("consultou o SGP para usuário não liberado")
-	}
 	n.espera(403, "POST", "/api/entrar", `{"usuario":"comum","senha":"errada"}`)
 	n.espera(200, "POST", "/api/entrar", `{"usuario":"comum","senha":"certa"}`)
 	if b := n.espera(200, "GET", "/api/painel", ""); strings.Contains(b, `"config"`) || strings.Contains(b, "usuarios") {
@@ -302,6 +299,100 @@ func TestAcesso(t *testing.T) {
 	}
 	chefe.espera(400, "PUT", "/api/config", `{"url":"http://192.0.2.1","app":"app","intervalo":30}`)
 	chefe.espera(502, "PUT", "/api/config", `{"url":"`+url+`","app":"app","token":"errado","intervalo":30}`)
+}
+
+func TestPeriodoDeAgendamento(t *testing.T) {
+	f, s := montar(t, map[int]*osFalsa{
+		1: {0, "ana", nil, "2026-12-26"},
+		2: {0, "ana", nil, "2026-12-27"},
+		3: {0, "ana", nil, "2026-12-28T23:59:00"},
+		4: {0, "ana", nil, "2026-12-29"},
+		5: {0, "ana", nil, nil},
+		6: {0, "ana", nil, "27/12/2026 10:00"},
+		7: {1, "ana", nil, "2026-12-27"},
+		8: {0, "ana", nil, "amanhã cedo"},
+	})
+	periodo := func(de, ate string) {
+		s.arq.Alterar(func(d *Dados) error { d.Config.De, d.Config.Ate = de, ate; return nil })
+	}
+	confere := func(quando string, quer ...int) {
+		t.Helper()
+		var tem []int
+		for id, o := range f.os {
+			if len(o.Auxiliares) > 0 {
+				tem = append(tem, id)
+			}
+		}
+		slices.Sort(tem)
+		if !slices.Equal(tem, quer) {
+			t.Fatalf("%s: alterou %v, esperado %v", quando, tem, quer)
+		}
+	}
+	periodo("2026-12-27", "2026-12-28")
+	if sit := consultar(t, s); len(sit.Avisos) != 1 {
+		t.Fatalf("avisos: %v", sit.Avisos)
+	}
+	confere("dois dias", 2, 3, 6)
+	f.os[1].Agendamento = "2026-12-28"
+	consultar(t, s)
+	confere("reagendada para dentro", 1, 2, 3, 6)
+	periodo("2026-12-29", "")
+	consultar(t, s)
+	confere("sem data final", 1, 2, 3, 4, 6)
+	periodo("", "")
+	consultar(t, s)
+	confere("todas", 1, 2, 3, 4, 5, 6, 8)
+}
+
+func TestPeriodoInvalido(t *testing.T) {
+	_, s := montar(t, nil)
+	n := &navegador{t: t, h: novaWeb(s.arq, s).rotas()}
+	n.espera(200, "POST", "/api/entrar", `{"usuario":"chefe","senha":"certa"}`)
+	salvar := func(status int, de, ate string) {
+		t.Helper()
+		n.espera(status, "PUT", "/api/config", fmt.Sprintf(`{"url":%q,"app":"app","intervalo":60,"de":%q,"ate":%q}`, s.arq.Ler().Config.URL, de, ate))
+	}
+	salvar(400, "2026-12-28", "2026-12-27")
+	salvar(400, "", "2026-12-27")
+	salvar(400, "2026-02-30", "")
+	salvar(200, "2026-12-27", "2026-12-28")
+	if c := s.arq.Ler().Config; c.De != "2026-12-27" || c.Ate != "2026-12-28" {
+		t.Fatal("período não salvo")
+	}
+}
+
+// BUG-001: a aba Acesso sugeria a lista de técnicos como se fosse a de usuários.
+func TestBug001PedidoDeAcesso(t *testing.T) {
+	f, s := montar(t, nil)
+	h := novaWeb(s.arq, s).rotas()
+	novo, chefe := &navegador{t: t, h: h}, &navegador{t: t, h: h}
+	novo.espera(403, "POST", "/api/entrar", `{"usuario":"financeiro","senha":"errada"}`)
+	if len(s.arq.Ler().Pedidos) != 0 {
+		t.Fatal("senha errada virou pedido")
+	}
+	for range 2 {
+		novo.espera(403, "POST", "/api/entrar", `{"usuario":"financeiro","senha":"certa"}`)
+	}
+	novo.espera(401, "GET", "/api/painel", "")
+	chefe.espera(200, "POST", "/api/entrar", `{"usuario":"chefe","senha":"certa"}`)
+	if b := chefe.espera(200, "GET", "/api/painel", ""); !strings.Contains(b, `"pedidos":["financeiro"]`) {
+		t.Fatalf("pedido não aparece: %s", b)
+	}
+	chefe.espera(200, "PUT", "/api/usuarios", `{"usuario":"financeiro"}`)
+	if len(s.arq.Ler().Pedidos) != 0 {
+		t.Fatal("pedido continuou depois de liberar")
+	}
+	novo.espera(200, "POST", "/api/entrar", `{"usuario":"financeiro","senha":"certa"}`)
+	novo.espera(403, "DELETE", "/api/pedidos/x", "")
+
+	antes := f.logins
+	for i := range maxNaoLiberados + 5 {
+		novo.pedir("POST", "/api/entrar", fmt.Sprintf(`{"usuario":"u%d","senha":"x"}`, i))
+	}
+	if f.logins-antes > maxNaoLiberados {
+		t.Fatal("sem limite para não liberados")
+	}
+	chefe.espera(200, "POST", "/api/entrar", `{"usuario":"chefe","senha":"certa"}`) // liberados não são afetados
 }
 
 func TestBloqueiaTentativasDeSenha(t *testing.T) {
@@ -359,7 +450,7 @@ func TestURL(t *testing.T) {
 }
 
 func TestDadosSobrevivemAoReinicio(t *testing.T) {
-	_, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil}})
+	_, s := montar(t, map[int]*osFalsa{10: {0, "ana", nil, nil}})
 	consultar(t, s)
 	b, err := abrirArquivo(s.arq.caminho)
 	if err != nil {

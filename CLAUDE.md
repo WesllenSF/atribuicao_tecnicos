@@ -9,6 +9,7 @@ Go, só biblioteca padrão, sem banco, 1 container. Regras e instalação: `READ
 - OS que já tem auxiliar: somar os da regra.
 - Responsável trocado depois de tratada: ignorar a OS e deixar como está no SGP.
 - O mais leve possível.
+- Período por data de agendamento, escolhido pelo administrador em um calendário nas Configurações.
 
 ## Código
 
@@ -28,6 +29,9 @@ Go, só biblioteca padrão, sem banco, 1 container. Regras e instalação: `READ
 - `POST /api/os/update/id/{id}/` com `tecnico_auxiliar_adicionar`. Um auxiliar por requisição, porque
   a documentação é ambígua sobre o formato da lista.
 - `GET /api/auth/info/` com Basic Auth confere o login.
+- Não há endpoint que liste usuários nem campo de usuário desabilitado; `/api/ura/tecnicos/` traz só
+  técnicos, com `id`, `username` e `nome`. Por isso existem os pedidos de acesso (BUG-001).
+- O período é filtrado aqui, não na API: não se sabe se `data_agendamento_fim` inclui o último dia.
 - A documentação não diz se `responsavel` e `tecnicos_auxiliares` trazem nome ou usuário. O código aceita os dois.
 
 ## Pendente
@@ -36,5 +40,6 @@ Ainda não rodou com o SGP real, e a imagem Docker ainda não foi construída. C
 
 ## Antes de concluir uma mudança
 
-Rodar `gofmt -l .`, `go vet ./...` e `go test ./...`. Não gravar dados reais nem credenciais. A pasta
+Rodar `gofmt -l .`, `go vet ./...` e `go test ./...`. Bug corrigido ganha registro em `docs/BUGS.md` e teste.
+Não gravar dados reais nem credenciais. A pasta
 `C:\Users\Wesllen` é um repositório Git: antes de um commit, conferir com `git rev-parse --show-toplevel`.

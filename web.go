@@ -24,6 +24,8 @@ const (
 	duracaoSessao   = 8 * time.Hour
 	maxErrosSenha   = 5
 	janelaErroSenha = 10 * time.Minute
+	maxNaoLiberados = 30 // tentativas somadas de quem não está liberado, por janela
+	maxPedidos      = 50
 )
 
 type sessao struct {
@@ -131,6 +133,7 @@ func (s *Web) rotas() http.Handler {
 	m.HandleFunc("POST /api/repetir", s.restrita(false, s.repetir))
 	m.HandleFunc("PUT /api/config", s.restrita(true, s.salvarConfig))
 	m.HandleFunc("PUT /api/usuarios", s.restrita(true, s.salvarUsuario))
+	m.HandleFunc("DELETE /api/pedidos/{usuario}", s.restrita(true, s.recusarPedido))
 	m.HandleFunc("DELETE /api/usuarios/{usuario}", s.restrita(true, s.excluirUsuario))
 
 	protegido := http.NewCrossOriginProtection().Handler(m)
@@ -194,15 +197,20 @@ func (s *Web) estado(_ http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 // tentar conta a tentativa antes de consultar o SGP; o acerto zera a conta.
-func (s *Web) tentar(usuario string) bool {
+func (s *Web) tentar(usuario string, limite int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := strings.ToLower(usuario)
-	t := s.erros[k]
-	if time.Since(t.desde) > janelaErroSenha {
-		t = tentativas{desde: time.Now()}
+	for k, t := range s.erros {
+		if time.Since(t.desde) > janelaErroSenha {
+			delete(s.erros, k)
+		}
 	}
-	if t.n >= maxErrosSenha {
+	k := strings.ToLower(usuario)
+	t, ok := s.erros[k]
+	if !ok {
+		t.desde = time.Now()
+	}
+	if t.n >= limite {
 		return false
 	}
 	t.n++
@@ -211,12 +219,12 @@ func (s *Web) tentar(usuario string) bool {
 }
 
 func (s *Web) conferirSenha(r *http.Request, cfg Config, usuario, senha string) (string, error) {
-	if !s.tentar(usuario) {
+	if !s.tentar(usuario, maxErrosSenha) {
 		return "", falha{http.StatusTooManyRequests, "Muitas tentativas. Aguarde 10 minutos."}
 	}
 	nome, err := novoSGP(cfg).Entrar(r.Context(), usuario, senha)
 	if errors.Is(err, errCredencial) {
-		return "", falha{http.StatusForbidden, "Usuário ou senha incorretos, ou usuário sem acesso a este painel."}
+		return "", falha{http.StatusForbidden, "Usuário ou senha incorretos, ou usuário desabilitado no SGP."}
 	}
 	// Certo, ou SGP fora do ar: não conta como erro de senha.
 	s.mu.Lock()
@@ -235,15 +243,46 @@ func (s *Web) entrar(w http.ResponseWriter, r *http.Request) (any, error) {
 	if !d.Configurado {
 		return nil, falha{http.StatusConflict, "O sistema ainda não foi configurado."}
 	}
-	if d.usuario(p.Usuario) == nil { // nem chega a consultar o SGP
-		return nil, falha{http.StatusForbidden, "Usuário ou senha incorretos, ou usuário sem acesso a este painel."}
+	if p.Usuario == "" || len(p.Usuario) > 150 {
+		return nil, ruim("Informe o usuário do SGP.")
+	}
+	// A chave "" soma todos os não liberados: impede usar o painel para testar senhas no SGP em massa.
+	if d.usuario(p.Usuario) == nil && !s.tentar("", maxNaoLiberados) {
+		return nil, falha{http.StatusTooManyRequests, "Muitas tentativas. Aguarde 10 minutos."}
 	}
 	nome, err := s.conferirSenha(r, d.Config, p.Usuario, p.Senha)
 	if err != nil {
 		return nil, err
 	}
+	if s.arq.Ler().usuario(nome) == nil {
+		return nil, s.pedirAcesso(nome)
+	}
 	s.abrirSessao(w, r, nome)
 	return nil, nil
+}
+
+// pedirAcesso registra quem provou ser usuário ativo do SGP, para o administrador liberar.
+func (s *Web) pedirAcesso(nome string) error {
+	err := s.arq.Alterar(func(d *Dados) error {
+		if !slices.Contains(d.Pedidos, nome) {
+			if len(d.Pedidos) >= maxPedidos {
+				return falha{http.StatusForbidden, "Há pedidos de acesso demais. Fale com o administrador."}
+			}
+			d.Pedidos = append(d.Pedidos, nome)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return falha{http.StatusForbidden, "Senha correta, mas o seu usuário ainda não foi liberado. O pedido foi enviado ao administrador do painel."}
+}
+
+func (s *Web) recusarPedido(_ http.ResponseWriter, r *http.Request) (any, error) {
+	return nil, s.arq.Alterar(func(d *Dados) error {
+		d.Pedidos = slices.DeleteFunc(d.Pedidos, func(u string) bool { return strings.EqualFold(u, r.PathValue("usuario")) })
+		return nil
+	})
 }
 
 func (s *Web) sair(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -287,6 +326,7 @@ func (s *Web) instalar(w http.ResponseWriter, r *http.Request) (any, error) {
 		if d.Configurado {
 			return falha{http.StatusConflict, "O sistema já foi configurado."}
 		}
+		cfg.De, cfg.Ate = d.Config.De, d.Config.Ate
 		cfg.Intervalo = max(d.Config.Intervalo, intervaloMin)
 		d.Config, d.Configurado = cfg, true // Aplicar fica desligado: começa em simulação
 		if u := d.usuario(nome); u != nil {
@@ -319,11 +359,12 @@ func (s *Web) painel(_ http.ResponseWriter, r *http.Request) (any, error) {
 	saida := map[string]any{
 		"regras": d.Regras, "historico": d.Historico, "situacao": s.sinc.Situacao(), "esgotadas": esgotadas,
 		"aplicar": d.Config.Aplicar, "intervalo": d.Config.Intervalo,
+		"de": d.Config.De, "ate": d.Config.Ate,
 	}
 	if u := s.logado(r); u != nil && u.Admin {
 		// O token nunca sai do servidor.
 		saida["config"] = map[string]any{"url": d.Config.URL, "app": d.Config.App}
-		saida["usuarios"] = d.Usuarios
+		saida["usuarios"], saida["pedidos"] = d.Usuarios, d.Pedidos
 	}
 	return saida, nil
 }
@@ -406,9 +447,9 @@ func (s *Web) repetir(http.ResponseWriter, *http.Request) (any, error) {
 
 func (s *Web) salvarConfig(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var p struct {
-		URL, App, Token, Senha string
-		Intervalo              int
-		Aplicar                bool
+		URL, App, Token, Senha, De, Ate string
+		Intervalo                       int
+		Aplicar                         bool
 	}
 	if err := corpo(r, &p); err != nil {
 		return nil, err
@@ -416,8 +457,16 @@ func (s *Web) salvarConfig(_ http.ResponseWriter, r *http.Request) (any, error) 
 	if p.Intervalo < intervaloMin || p.Intervalo > intervaloMax {
 		return nil, ruim("O tempo de consulta deve ficar entre 10 segundos e 24 horas.")
 	}
+	for _, dia := range []string{p.De, p.Ate} {
+		if _, err := time.Parse("2006-01-02", dia); dia != "" && err != nil {
+			return nil, ruim("Data inválida.")
+		}
+	}
+	if p.Ate != "" && (p.De == "" || p.Ate < p.De) {
+		return nil, ruim("O período precisa de uma data inicial que não seja depois da final.")
+	}
 	antiga := s.arq.Ler().Config
-	nova := Config{App: strings.TrimSpace(p.App), Token: strings.TrimSpace(p.Token), Intervalo: p.Intervalo, Aplicar: p.Aplicar}
+	nova := Config{App: strings.TrimSpace(p.App), Token: strings.TrimSpace(p.Token), Intervalo: p.Intervalo, Aplicar: p.Aplicar, De: p.De, Ate: p.Ate}
 	var err error
 	if nova.URL, err = normalizarURL(p.URL); err != nil {
 		return nil, ruim(err.Error())
@@ -471,6 +520,7 @@ func (s *Web) salvarUsuario(_ http.ResponseWriter, r *http.Request) (any, error)
 		} else {
 			d.Usuarios = append(d.Usuarios, Usuario{p.Usuario, p.Admin})
 		}
+		d.Pedidos = slices.DeleteFunc(d.Pedidos, func(u string) bool { return strings.EqualFold(u, p.Usuario) })
 		return exigirAdmin(d)
 	})
 }

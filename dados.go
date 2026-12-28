@@ -27,6 +27,14 @@ type Config struct {
 	Token     string `json:"token"`
 	Intervalo int    `json:"intervalo"` // segundos
 	Aplicar   bool   `json:"aplicar"`   // false = simulação: só mostra o que faria
+	// Período de agendamento das OS (AAAA-MM-DD, inclusive). De vazio = todas; Ate vazio = sem data final.
+	De  string `json:"de,omitempty"`
+	Ate string `json:"ate,omitempty"`
+}
+
+// noPeriodo recebe o dia do agendamento; vazio é OS sem agendamento.
+func (c Config) noPeriodo(dia string) bool {
+	return c.De == "" || dia >= c.De && (c.Ate == "" || dia <= c.Ate)
 }
 
 // Regra: OS deste responsável recebe estes auxiliares. Há no máximo uma por responsável.
@@ -58,6 +66,7 @@ type Dados struct {
 	Config      Config           `json:"config"`
 	Regras      []Regra          `json:"regras"`
 	Usuarios    []Usuario        `json:"usuarios"`
+	Pedidos     []string         `json:"pedidos"`  // entraram com senha válida, mas ainda não foram liberados
 	Tratadas    map[string]int64 `json:"tratadas"` // ID da OS -> quando foi tratada
 	Falhas      map[string]Falha `json:"falhas"`
 	Historico   []Evento         `json:"historico"` // mais recente primeiro

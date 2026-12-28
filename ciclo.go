@@ -22,6 +22,7 @@ type Previsao struct {
 	OS          string   `json:"os"`
 	Responsavel string   `json:"responsavel"`
 	Auxiliares  []string `json:"auxiliares"`
+	Dia         string   `json:"dia"` // agendamento
 	ids         []string
 	respID      string
 }
@@ -164,6 +165,7 @@ func planejar(d *Dados, tecnicos []Tecnico, abertas map[string]OS) (fazer []Prev
 			}
 		}
 	}
+	semData := 0
 	for id, o := range abertas {
 		if _, ok := d.Tratadas[id]; ok {
 			continue // cada OS é tratada uma única vez
@@ -193,7 +195,13 @@ func planejar(d *Dados, tecnicos []Tecnico, abertas map[string]OS) (fazer []Prev
 		if r == nil {
 			continue
 		}
-		p := Previsao{OS: id, Responsavel: r.Responsavel.rotulo(), respID: ids[0]}
+		if !d.Config.noPeriodo(o.dia()) { // não conta como tratada: pode ser reagendada para dentro do período
+			if o.Agendamento != "" && o.dia() == "" {
+				semData++
+			}
+			continue
+		}
+		p := Previsao{OS: id, Dia: o.dia(), Responsavel: r.Responsavel.rotulo(), respID: ids[0]}
 		for _, a := range r.Auxiliares {
 			if existe[string(a.ID)] && !temAuxiliar(tecnicos, o, string(a.ID)) {
 				p.ids = append(p.ids, string(a.ID))
@@ -205,6 +213,9 @@ func planejar(d *Dados, tecnicos []Tecnico, abertas map[string]OS) (fazer []Prev
 			continue
 		}
 		fazer = append(fazer, p)
+	}
+	if semData > 0 {
+		avisos = append(avisos, fmt.Sprintf("%d OS ficaram de fora do período porque a data de agendamento veio em formato desconhecido.", semData))
 	}
 	numero := func(s string) int { n, _ := strconv.Atoi(s); return n }
 	slices.SortFunc(fazer, func(a, b Previsao) int { return numero(b.OS) - numero(a.OS) }) // novas primeiro
@@ -324,7 +335,7 @@ func (s *Sincronizador) executar(ctx context.Context) (Situacao, error) {
 func (s *Sincronizador) aindaVale(p Previsao) bool {
 	d := s.arq.Ler()
 	r := d.regra(p.respID)
-	if !d.Configurado || !d.Config.Aplicar || r == nil {
+	if !d.Configurado || !d.Config.Aplicar || r == nil || !d.Config.noPeriodo(p.Dia) {
 		return false
 	}
 	for _, id := range p.ids {

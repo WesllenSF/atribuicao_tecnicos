@@ -83,6 +83,14 @@
         <label>Consultar o SGP a cada<input name="tempo" type="number" min="1" step="1" required></label>
         <label>Unidade<select name="unidade"><option value="1">segundos</option><option value="60">minutos</option></select></label>
       </div>
+      <h2>Período das OS</h2>
+      <p id="periodo" aria-live="polite"></p>
+      <div id="calendario">
+        <div class="mes"><button type="button" id="mes-antes" class="leve" aria-label="Mês anterior">‹</button><strong id="mes-nome" aria-live="polite"></strong><button type="button" id="mes-depois" class="leve" aria-label="Próximo mês">›</button></div>
+        <div id="dias"></div>
+      </div>
+      <p class="fraco">Toque no primeiro e no último dia do agendamento. Para um dia só, toque nele duas vezes. Com um período escolhido, OS sem agendamento ficam de fora.</p>
+      <div class="linha"><button type="button" id="limpar-periodo" class="leve">Limpar período</button></div>
       <h2>Conexão com o SGP</h2>
       <label>URL<input name="url" type="url" required></label>
       <label>App<input name="app" required autocomplete="off"></label>
@@ -95,12 +103,15 @@
   <section id="aba-acesso" class="colunas" hidden>
     <form id="usuario" class="caixa">
       <h2>Liberar usuário do SGP</h2>
-      <label>Usuário<input name="usuario" required list="logins" autocomplete="off"></label>
-      <datalist id="logins"></datalist>
+      <label>Usuário<input name="usuario" required autocomplete="off" autocapitalize="none" spellcheck="false"><small>Digite exatamente como no SGP. Ou peça para a pessoa tentar entrar no painel: ela aparece em Aguardando liberação.</small></label>
       <label class="marca"><input type="checkbox" name="admin"><span>Administrador<small>Também altera as configurações e os acessos.</small></span></label>
       <button>Liberar</button>
     </form>
     <div>
+      <div id="pedidos" hidden>
+        <h2>Aguardando liberação</h2>
+        <ul id="lista-pedidos" class="lista"></ul>
+      </div>
       <h2>Usuários liberados</h2>
       <ul id="lista-usuarios" class="lista"></ul>
     </div>

@@ -38,6 +38,9 @@ Se o SGP não tiver HTTPS, use `PERMITIR_HTTP=1`. A senha e o token passam abert
 ## Regras
 
 - Vale para OS Aberta, Em execução e Pendente. Encerrada nunca é alterada.
+- Em *Configurações → Período das OS*, o administrador escolhe no calendário o primeiro e o último dia de
+  agendamento. Só as OS agendadas nesses dias são alteradas; OS sem agendamento ficam de fora. Sem último
+  dia, vale dali em diante. Sem período, valem todas as OS não encerradas.
 - Auxiliares colocados manualmente ficam; o sistema só acrescenta os que faltam.
 - Cada OS é tratada **uma única vez**. Depois disso, trocar o responsável, retirar um auxiliar no SGP
   ou mudar a regra não faz o sistema mexer nela de novo.
@@ -46,6 +49,9 @@ Se o SGP não tiver HTTPS, use `PERMITIR_HTTP=1`. A senha e o token passam abert
 - Dois técnicos com o mesmo nome no SGP: se a OS trouxer só o nome, ela não é alterada e o painel avisa.
 
 ## Acesso
+
+A API do SGP não tem lista de usuários. Para liberar alguém, digite o usuário na aba *Acesso* ou peça para
+a pessoa tentar entrar: com a senha correta, ela aparece em *Aguardando liberação*.
 
 Só entram usuários do SGP liberados na aba *Acesso*. Usuário comum cuida das regras; administrador
 também altera URL, token, tempo de consulta e acessos. A senha é conferida no SGP a cada login e nunca
