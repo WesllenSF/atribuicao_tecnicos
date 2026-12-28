@@ -16,7 +16,7 @@ docker compose up -d --build
 docker compose logs auxiliares     # mostra o código de instalação
 ```
 
-Abra `http://127.0.0.1:5556` e informe o código, a URL do SGP, o App, o token e o seu usuário e senha
+Abra `http://<IP-do-servidor>:5556` e informe o código, a URL do SGP, o App, o token e o seu usuário e senha
 do SGP. Você vira o administrador.
 
 O sistema começa em **simulação**: mostra quais OS receberiam auxiliares, sem alterar nada. Crie as
@@ -24,7 +24,8 @@ regras, confira a lista e ligue *Configurações → Alterar as OS no SGP*.
 
 ### Abrir de outros computadores
 
-Por padrão o painel só abre no próprio servidor. Para a rede interna, crie um arquivo `.env`:
+O painel abre na porta 5556 em todas as redes do servidor. Se ele tiver IP público, limite ao IP
+interno com um arquivo `.env` (o Docker costuma passar por cima do firewall do Linux, como o ufw):
 
 ```
 PUBLICAR=<IP-interno-do-servidor>:5556
